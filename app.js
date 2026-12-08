@@ -1,6 +1,6 @@
 /* Morts russes en Ukraine : version web de la vidéo v3, pilotée par le défilement.
    Un point = un mort (441 621 points, WebGL) ; carte et textes vectoriels (Canvas 2D).
-   Les coordonnées sont celles de la vidéo (desktop 1920 x 1080, mobile 1080 x 1350), mises à l'échelle de l'écran.
+   Les coordonnées sont celles de la vidéo (desktop 1920 x 1080, mobile 810 x 1350, format 3:5), mises à l'échelle de l'écran.
    Défilement : page seule ou iframe de la hauteur de l'écran -> défilement de la page ;
    iframe très haut -> position suivie par IntersectionObserver ; ou message {type: "morts-russes", progression: 0..1}. */
 "use strict";
@@ -78,7 +78,7 @@ function disque(n, cx, cy, r, rnd, X, Y, k) {
 }
 
 function construire(fmt) {
-  const F = D.formats[fmt], W = F.W, H = F.H, E = fmt === "desktop" ? 1.35 : 2.8;
+  const F = D.formats[fmt], W = F.W, H = F.H, E = fmt === "desktop" ? 1.35 : 2.08;   // px vidéo par px écran (desktop vu à 1440 px, mobile à 390 px)
   const vu = V(F.vu), vr = V(F.vr), vb = V(F.vb);
   const N = TOTAL, rnd = alea(42);
   const st = {};
@@ -92,19 +92,19 @@ function construire(fmt) {
     for (let i = 0; i < N; i++) { A.x[i] = ax[p[i]]; A.y[i] = ay[p[i]]; }
     st.A = A; }
   // rectangle
-  const rect = fmt === "desktop" ? [160, 300, 1760, 900] : [90, 330, 990, 1250];
+  const rect = fmt === "desktop" ? [160, 300, 1760, 900] : [60, 330, 750, 1250];
   { const R = nouveau(), r = alea(11), [x0, y0, x1, y1] = rect, w = x1 - x0, h = y1 - y0;
     const cols = Math.round(Math.sqrt(N * w / h)), rows = Math.ceil(N / cols);
     for (let i = 0; i < N; i++) { R.x[i] = x0 + Math.floor(i / rows) * (w / cols) + r() * 1.2; R.y[i] = y0 + (i % rows) * (h / rows) + r() * 1.2; }
     st.R = R; st.rect = { x0, y0, x1, y1, cols, rows }; }
   // graphique des âges (points empilés)
-  const [gx0, gx1, base] = fmt === "desktop" ? [200, 1800, 900] : [110, 1040, 1180];
-  const colw = (gx1 - gx0) / AGES.length, unit = 1 / colw;
+  const [gx0, gx1, base] = fmt === "desktop" ? [200, 1800, 900] : [90, 780, 1180];
+  const colw = (gx1 - gx0) / AGES.length, unit = Math.min(1 / colw, (fmt === "desktop" ? 700 : 850) / PIC.n);   // hauteur bornée en 3:5
   { const B = { x: st.R.x.slice(), y: st.R.y.slice() }, r = alea(9); let k = 0;
     AGES.forEach((a, j) => { for (let q = 0; q < a.n; q++, k++) { B.x[k] = gx0 + j * colw + (0.06 + 0.88 * r()) * colw; B.y[k] = base - r() * a.n * unit; } });
     st.B = B; st.g = { x0: gx0, x1: gx1, base, colw, unit }; }
   // colonnes 100 % empilées par année
-  const P = fmt === "desktop" ? { x0: 560, cw: 120, gap: 60, top: 230, bas: 870 } : { x0: 120, cw: 130, gap: 50, top: 330, bas: 1130 };
+  const P = fmt === "desktop" ? { x0: 560, cw: 120, gap: 60, top: 230, bas: 870 } : { x0: 90, cw: 100, gap: 40, top: 330, bas: 1130 };
   { const Sx = { x: st.R.x.slice(), y: st.R.y.slice() }, r = alea(17); P.blocs = {};
     ANNEES.forEach((an, j) => {
       let cumul = 0; const xl = P.x0 + j * (P.cw + P.gap);
@@ -454,7 +454,7 @@ function pile(ctx, a) {
   });
   const q = 12 * E;
   [...TRANCHES].reverse().forEach(([nom, , , col], i) => {
-    const [lx, ly] = S.fmt === "desktop" ? [xFin + 40, P.top + i * 28 * E] : [P.x0 + (i % 2) * 430, P.top - 150 + Math.floor(i / 2) * 24 * E];
+    const [lx, ly] = S.fmt === "desktop" ? [xFin + 40, P.top + i * 28 * E] : [P.x0 + (i % 2) * 330, P.top - 150 + Math.floor(i / 2) * 24 * E];
     ctx.fillStyle = rgba(col, a); ctx.fillRect(lx, ly, q, q); texte(ctx, lx + q + 8, ly + q / 2, nom, p, ENCRE, a, "lm", null);
   });
   texte(ctx, P.x0 - 10, P.bas + 14 + p.taille * 1.4, "* jusqu'en septembre", p, [110, 110, 110], a, "la", null);
@@ -471,9 +471,11 @@ function naissance(ctx, t) {
   }
 }
 function etiquettesRussie(ctx, v, a, aB) {
-  const E = S.E; let [x, y] = pt(v, 95, 63.5);
-  if (x > 0 && x < S.W) [x, y] = pt(v, 106, 67.5);
-  if (x > 0 && x < S.W) texte(ctx, x, y, espace("RUSSIE"), Fp("LIGHT", 17 * E), TXT2, a * (1 - aB), "mm", null);
+  const E = S.E, dedans = ([x]) => x > 80 && x < S.W - 80;
+  let [x, y] = pt(v, 95, 63.5);
+  if (dedans([x])) [x, y] = pt(v, 106, 67.5);
+  if (!dedans([x])) [x, y] = pt(v, 80, 64.5);       // cadrage mobile plus serré
+  if (dedans([x])) texte(ctx, x, y, espace("RUSSIE"), Fp("LIGHT", 17 * E), TXT2, a * (1 - aB), "mm", null);
   if (aB > 0) {
     [x, y] = pt(v, 55.97, 54.74); cercle(ctx, x, y, 3 * E); ctx.fillStyle = rgba(BLANC, aB); ctx.fill();
     texte(ctx, x + 7 * E, y, "Oufa", Fp("REGULAR", 15 * E), TXT, aB, "lm");
