@@ -13,7 +13,7 @@ const RAD = Math.PI / 180;
 // ---------- couleurs ----------
 const NOIR = [20, 21, 23], MER = [2, 36, 63], TERRE = [43, 45, 49], PAYS_SUJET = [61, 64, 70], LIGNE_REG = [88, 91, 97];
 const CLAIR = [237, 237, 237], ENCRE = [38, 38, 40], ROUGE = [148, 32, 23], GRIS_PT = [150, 153, 159], GRIS_PT_CARTE = [190, 193, 199];
-const D30 = [140, 143, 149], D40 = [102, 105, 111], D50 = [64, 66, 70], INCONNU = [205, 205, 205];
+const D20 = [178, 181, 187], D30 = [136, 139, 145], D40 = [214, 112, 94], D50 = ROUGE, INCONNU = [205, 205, 205];   // mis en valeur : 40 ans et plus
 const ZONE_C = [91, 25, 11], ZONE_BORD = [122, 44, 28], TXT = [218, 218, 218], TXT2 = [188, 188, 188], HALO = [38, 40, 44], BLANC = [255, 255, 255];
 const GRIS_FOND = [110, 113, 119];
 const rgba = (c, a = 1) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
@@ -32,7 +32,7 @@ function melanger(arr, r) { for (let i = arr.length - 1; i > 0; i--) { const j =
 
 // ---------- chargement ----------
 const [D, G] = await Promise.all([fetch("donnees.json").then(r => r.json()), fetch("carte.json").then(r => r.json())]);
-await Promise.all(["300 20px SSP", "400 20px SSP", "italic 400 20px SSP", "600 20px SSP"].map(f => document.fonts.load(f, "AЖ")));
+await Promise.all(["300 20px SSP", "400 20px SSP", "italic 400 20px SSP", "600 20px SSP", "italic 600 20px SSP"].map(f => document.fonts.load(f, "AЖ")));
 const TOTAL = D.total, ANNEES = [2022, 2023, 2024, 2025, 2026];
 const AGES = D.ages.map(r => ({ a: r[0], an: r.slice(1), n: r.slice(1).reduce((s, v) => s + v, 0) }));
 const AGE_CONNU = AGES.reduce((s, r) => s + r.n, 0);
@@ -42,15 +42,18 @@ const DATEES = new Map(D.datees.map(r => [r[0], { p: r.slice(1, 5), total: r[5] 
 const NAIS = D.nais.map(r => ({ region: r[0], lon: r[1], lat: r[2], morts: r[3] }));
 const ZONES_D = D.zones;
 // morts étrangers par nationalité (triés du plus grand au plus petit)
-const ETR = D.etrangers.map(r => ({ nom: r[0], n: r[1], a3: r[2], lon: r[3], lat: r[4] }));
-const ETR_CARTE = { KAZ: "r", UZB: "a", TJK: "b", KGZ: "r", TKM: "l", AZE: "r", ARM: "b", GEO: "a" };   // pays de la carte d'Asie centrale, côté de l'étiquette
-const ETR_COTE_MOB = { TKM: "b", KGZ: "a" };                                           // mobile : cadre plus étroit
-const ETR_BARRES = [...ETR.slice(0, 10), ...["CHN", "DEU", "FRA"].map(a => ETR.find(e => e.a3 === a))];   // 10 premiers, puis Chine, Allemagne, France
+const ETR = D.etrangers.map(r => ({ nom: r[0], n: r[1], a3: r[2], lon: r[3], lat: r[4], continent: r[5] }));
+const ETR_CARTE = { KAZ: "r", UZB: "a", TJK: "b", KGZ: "r", TKM: "l", AZE: "r", ARM: "b", GEO: "a", BLR: "r", MDA: "l" };   // pays de la carte d'Asie centrale, côté de l'étiquette
+const ETR_COTE_MOB = { TKM: "b", KAZ: "a", MDA: "b" };                                           // mobile : cadre plus étroit
+const AFRIQUE = ETR.filter(e => e.continent === "Africa");
+const ETR_BARRES = [...ETR.filter(e => e.continent !== "Africa").slice(0, 10),
+  { nom: `Afrique (${AFRIQUE.length} pays)`, n: AFRIQUE.reduce((s, e) => s + e.n, 0), a3: "AFR", afrique: true }].sort((a, b) => b.n - a.n)
+  .concat(["CHN", "DEU", "FRA"].map(a => ({ ...ETR.find(e => e.a3 === a), plus: true })));   // 10 premiers + Afrique, puis Chine, Allemagne, France
 const ETR_MAX = ETR[0].n;
 // seuils des tranches d'âge dans l'ordre des points (triés par âge, âge inconnu à la fin)
-const TRANCHES = [["Moins de 30 ans", 0, 30, ROUGE], ["30-39 ans", 30, 40, D30], ["40-49 ans", 40, 50, D40], ["50 ans et plus", 50, 200, D50]];
+const TRANCHES = [["Moins de 30 ans", 0, 30, D20], ["30-39 ans", 30, 40, D30], ["40-49 ans", 40, 50, D40], ["50 ans et plus", 50, 200, D50]];
 const SEUILS = []; { let c = 0; for (const [, lo, hi] of TRANCHES) { for (const r of AGES) if (r.a >= lo && r.a < hi) c += r.n; SEUILS.push(c); } }
-const GROUPES = [["Moins de 30 ans", 0, SEUILS[0], ROUGE], ["30-39 ans", SEUILS[0], SEUILS[1], D30], ["40-49 ans", SEUILS[1], SEUILS[2], D40],
+const GROUPES = [["Moins de 30 ans", 0, SEUILS[0], D20], ["30-39 ans", SEUILS[0], SEUILS[1], D30], ["40-49 ans", SEUILS[1], SEUILS[2], D40],
                  ["50 ans et plus", SEUILS[2], SEUILS[3], D50], ["Âge inconnu", SEUILS[3], TOTAL, INCONNU]];
 const PARTS = {};
 ANNEES.forEach((an, j) => {
@@ -102,7 +105,7 @@ function construire(fmt) {
   { const R = nouveau(), r = alea(11), [x0, y0, x1, y1] = rect, w = x1 - x0, h = y1 - y0;
     const cols = Math.round(Math.sqrt(N * w / h)), rows = Math.ceil(N / cols);
     for (let i = 0; i < N; i++) { R.x[i] = x0 + Math.floor(i / rows) * (w / cols) + r() * 1.2; R.y[i] = y0 + (i % rows) * (h / rows) + r() * 1.2; }
-    st.R = R; st.rect = { x0, y0, x1, y1, cols, rows }; }
+    st.R = R; }   // sert de base aux positions des graphiques
   // graphique des âges (points empilés)
   const [gx0, gx1, base] = fmt === "desktop" ? [200, 1800, 900] : [110, 1040, 1180];
   const colw = (gx1 - gx0) / AGES.length, unit = 1 / colw;
@@ -145,11 +148,11 @@ function construire(fmt) {
   // morts étrangers : ronds sur la carte d'Asie centrale, puis barres
   const kEtr = fmt === "desktop" ? 1.9 : 1.6;
   const B = fmt === "desktop" ? { xNom: 640, x0: 660, wMax: 860, top: 230, pas: 50, h: 30, ecart: 36, titre: [660, 130] }
-                              : { xNom: 430, x0: 450, wMax: 500, top: 420, pas: 64, h: 38, ecart: 44, titre: [60, 110] };
+                              : { xNom: 430, x0: 450, wMax: 500, top: 420, pas: 60, h: 36, ecart: 44, titre: [60, 110] };
   const barres = ETR_BARRES.map((e, i) => {
-    const plus = i >= 10, yc = B.top + i * B.pas + (plus ? B.ecart : 0), w = B.wMax * e.n / ETR_MAX;
+    const plus = !!e.plus, j = plus ? i - ETR_BARRES.findIndex(b => b.plus) : i, yc = B.top + i * B.pas + (plus ? B.ecart : 0), w = B.wMax * e.n / ETR_MAX;
     let src = null; if (ETR_CARTE[e.a3]) { const [cx, cy] = pt(va, e.lon, e.lat); src = [cx, cy, kEtr * Math.sqrt(e.n)]; }
-    return { ...e, i, plus, yc, w, src };
+    return { ...e, i, j, plus, yc, w, src };
   });
   const ronds = ETR.filter(e => ETR_CARTE[e.a3]).map(e => { const [cx, cy] = pt(va, e.lon, e.lat); return { ...e, cx, cy, r: kEtr * Math.sqrt(e.n), cote: (fmt === "mobile" && ETR_COTE_MOB[e.a3]) || ETR_CARTE[e.a3] }; });
   return Object.assign(st, { fmt, W, H, E, vu, vr, vb, va, etr: { B, barres, ronds }, kLieux: F.kLieux, kNais: F.kNais, posInconnu: F.posInconnu, posIncNais: F.posIncNais, noms, champ: null });
@@ -188,13 +191,12 @@ void main() {
     col = mix(vec3(150.0, 153.0, 159.0), vec3(190.0, 193.0, 199.0), seg(13.2, 14.5)) / 255.0;
     a = (1.0 - 0.7 * seg(15.6, 16.2)) * (1.0 - seg(16.6, 17.3));
   } else if (t < 38.4) {                            // rectangle, âges, colonnes par année
-    float e = doux(clamp((t - 28.9 - 0.5 * delai) / 1.2, 0.0, 1.0));
-    p = aA + (aR - aA) * e;
-    if (t >= 32.0) { e = doux(clamp((t - 32.0 - 0.5 * delai) / 1.3, 0.0, 1.0)); p = aR + (aB - aR) * e; }
+    float e = doux(clamp((t - 28.9 - 0.5 * delai) / 1.4, 0.0, 1.0));
+    p = aA + (aB - aA) * e;
     if (t >= 35.0) { e = doux(clamp((t - 35.0 - 0.5 * delai) / 1.3, 0.0, 1.0)); p = aB + (aS - aB) * e; }
     vec3 gris = mix(vec3(190.0, 193.0, 199.0), vec3(110.0, 113.0, 119.0), doux(seg(28.6, 29.2))) / 255.0;
-    col = mix(gris, cG[g], doux(seg(30.4, 31.2)));
-    a = g == 4 ? min(seg(28.6, 29.2), 1.0 - seg(32.0, 32.6)) : seg(28.6, 29.2);
+    col = mix(gris, cG[g], doux(seg(30.2, 31.0)));
+    a = g == 4 ? 0.0 : seg(28.6, 29.2);
   } else {                                          // éclatement, puis vol vers les régions de naissance
     vec2 xe = aS + (aE - aS) * doux(seg(38.5, 39.5));
     float e = doux(clamp((t - 40.0 - 0.8 * delai) / 1.6, 0.0, 1.0));
@@ -251,7 +253,7 @@ function dessinerPoints(t) {
   gl.uniform1f(U("t"), t); gl.uniform1f(U("sc"), L.sc); gl.uniform2f(U("res"), cPoints.width, cPoints.height); gl.uniform2f(U("off"), L.offX * L.dpr, L.offY * L.dpr);
   gl.uniform2f(U("centre"), S.W / 2, S.H / 2);
   ["g0", "g1", "g2", "g3"].forEach((n, i) => gl.uniform1f(U(n), SEUILS[i]));
-  gl.uniform3fv(U("cG"), new Float32Array([ROUGE, D30, D40, D50, INCONNU].flat().map(v => v / 255)));
+  gl.uniform3fv(U("cG"), new Float32Array([D20, D30, D40, D50, INCONNU].flat().map(v => v / 255)));
   gl.drawArrays(gl.POINTS, 0, TOTAL);
 }
 
@@ -289,6 +291,7 @@ function carte(ctx, v, o, partie = "tout") {
   remplir(ctx, v, g.lacs, MER);
   tracer(ctx, v, g.rivieres, MER, mob ? 2 : 1);
   if (o.routes) tracer(ctx, v, g.routes, [118, 121, 128], mob ? 2 : 1);
+  ctx.setLineDash([4 / L.sc * L.dpr, 3 / L.sc * L.dpr]); tracer(ctx, v, g.contestees, [150, 150, 150], 1); ctx.setLineDash([]);
   if (o.russie) { if (o.regions !== false) tracer(ctx, v, g.limRus, LIGNE_REG, 1); tracer(ctx, v, g.frontieres, [150, 150, 150], 1); }
   else { tracer(ctx, v, G.oblasts, LIGNE_REG, 1, true); tracer(ctx, v, g.pays.flatMap(p => p[1]), [150, 150, 150], 1, true); }
   if (o.bach > 0) tracer(ctx, v, G.bachkirie, [235, 235, 235], mob ? 3 : 2, true);
@@ -349,7 +352,7 @@ function fond(t) {
 }
 
 // ---------- textes ----------
-const POIDS = { LIGHT: "300", REGULAR: "400", ITALIC: "italic 400", SEMIBOLD: "600" };
+const POIDS = { LIGHT: "300", REGULAR: "400", ITALIC: "italic 400", SEMIBOLD: "600", SEMIBOLDITALIC: "italic 600" };
 const Fp = (st, taille) => ({ st, taille: taille * L.tb });
 function texte(ctx, x, y, s, f, coul, a = 1, ancre = "la", halo = HALO, align = "left", ep = null, aHalo = 1) {
   if (a <= 0.01) return;
@@ -444,17 +447,6 @@ function anneauxRouges(ctx, a) {
   const [ix, iy] = S.posInconnu, rr = S.kLieux * Math.sqrt(D.lieuInconnu); cercle(ctx, ix, iy, rr); ctx.stroke();
   inconnu(ctx, ix, iy, rr, "Lieu de décès inconnu", D.lieuInconnu, a);
 }
-function etiquettesAges(ctx, a) {
-  if (a <= 0) return; const E = S.E, { x0, y0, x1, y1, cols, rows } = S.rect, lab = Fp("SEMIBOLD", 14 * E), labn = Fp("REGULAR", 13 * E);
-  const rx = i => x0 + Math.floor(i / rows) * ((x1 - x0) / cols) + 0.6;
-  GROUPES.forEach(([nom, i0, i1], i) => {
-    if (i1 <= i0) return; const cx = (rx(i0) + rx(i1 - 1)) / 2;
-    if (nom === "Âge inconnu") { texte(ctx, x1, y1 + 8 * E + lab.taille, nom, labn, ENCRE, a, "rs", null); texte(ctx, x1, y1 + 10 * E + 2 * lab.taille, nb(i1 - i0), labn, ENCRE, a, "rs", null); return; }
-    const lg = S.fmt === "desktop" ? [nom] : { "Moins de 30 ans": ["Moins de", "30 ans"], "30-39 ans": ["30-39", "ans"], "40-49 ans": ["40-49", "ans"], "50 ans et plus": ["50 ans", "et plus"] }[nom];
-    const yb = y0 - 8 * E; texte(ctx, cx, yb, nb(i1 - i0), labn, ENCRE, a, "ms", null);
-    [...lg].reverse().forEach((l, j) => texte(ctx, cx, yb - labn.taille * 1.2 - j * lab.taille * 1.15, l, lab, i === 0 ? ROUGE : ENCRE, a, "ms", null));
-  });
-}
 function axes(ctx, a) {
   if (a <= 0) return; const E = S.E, { x0, x1, base, colw, unit } = S.g, p = Fp("REGULAR", 13 * E);
   ctx.lineWidth = Math.max(1, 1 / L.sc);
@@ -475,10 +467,11 @@ function axes(ctx, a) {
 function pile(ctx, a) {
   if (a <= 0) return; const E = S.E, P = S.pile, p = Fp("REGULAR", 13 * E), pb = Fp("SEMIBOLD", 14 * E), xFin = P.x0 + 5 * P.cw + 4 * P.gap;
   for (const [f, lib] of [[0, "0 %"], [0.5, "50 %"], [1, "100 %"]]) texte(ctx, P.x0 - 10, P.bas - f * (P.bas - P.top), lib, p, [110, 110, 110], a, "rm", null);
+  for (const an of ANNEES) for (const [nom, , , col] of TRANCHES) { const [xl, ya, xr, yb] = P.blocs[an + nom]; ctx.fillStyle = rgba(col, a); ctx.fillRect(xl, ya, xr - xl, yb - ya); }
   ANNEES.forEach((an, j) => {
     const xc = P.x0 + j * (P.cw + P.gap) + P.cw / 2;
     texte(ctx, xc, P.bas + 10, an + (an === 2026 ? " *" : ""), p, ENCRE, a, "ma", null);
-    for (const nom of ["Moins de 30 ans", "50 ans et plus"]) { const [xl, ya, xr, yb, part] = P.blocs[an + nom]; texte(ctx, (xl + xr) / 2, (ya + yb) / 2, `${Math.round(100 * part)} %`, pb, BLANC, a, "mm", [60, 60, 60]); }
+    for (const nom of ["40-49 ans", "50 ans et plus"]) { const [xl, ya, xr, yb, part] = P.blocs[an + nom]; texte(ctx, (xl + xr) / 2, (ya + yb) / 2, `${Math.round(100 * part)} %`, pb, BLANC, a, "mm", null); }
   });
   const q = 12 * E;
   [...TRANCHES].reverse().forEach(([nom, , , col], i) => {
@@ -524,7 +517,7 @@ function etrangers(ctx, t) {                      // ronds blancs sur la carte, 
       ctx.lineWidth = Math.max(1, E); ctx.strokeStyle = rgba(HALO, 0.8); ctx.stroke();
     }
     if (al <= 0) return;
-    const [ux, uy] = pt(S.va, 33.5, 48.6);                                      // repère : l'Ukraine, en haut à gauche
+    const [ux, uy] = S.fmt === "desktop" ? pt(S.va, 33.5, 48.6) : pt(S.va, 33.5, 50.3);                                      // repère : l'Ukraine, en haut à gauche
     if (ux > 60 && ux < S.W - 60 && uy > 30) texte(ctx, ux, uy, espace("UKRAINE"), Fp("LIGHT", 15 * E), TXT2, al, "mm", HALO);
     for (const r of ronds) {
       if (r.cote === "r" || r.cote === "l") { etiquetteLieu(ctx, r.cx, r.cy, r.r, r.nom, r.n, r.cote, 0, al); continue; }
@@ -537,13 +530,13 @@ function etrangers(ctx, t) {                      // ronds blancs sur la carte, 
   texte(ctx, B.titre[0], B.titre[1], S.fmt === "desktop" ? "Étrangers morts dans les rangs russes, par nationalité" : "Étrangers morts dans\nles rangs russes,\npar nationalité",
         Fp("LIGHT", 24 * E), TXT, seg(t, 60.4, 61), "la", null);
   for (const b of barres) {
-    const u = b.plus ? doux(seg(t, 61.8 + 0.15 * (b.i - 10), 62.8 + 0.15 * (b.i - 10))) : doux(seg(t, 59.4 + 0.08 * b.i, 60.6 + 0.08 * b.i));
+    const u = b.plus ? doux(seg(t, 61.8 + 0.15 * b.j, 62.8 + 0.15 * b.j)) : doux(seg(t, 59.4 + 0.08 * b.i, 60.6 + 0.08 * b.i));
     const al = b.plus ? u : seg(t, 60.4 + 0.04 * b.i, 61 + 0.04 * b.i);
     let x0, x1, y0, y1, rr, a = 1;
     if (b.src) { const [cx, cy, r] = b.src; x0 = cx - r + (B.x0 - cx + r) * u; x1 = cx + r + (B.x0 + b.w - cx - r) * u; y0 = cy - r + (b.yc - B.h / 2 - cy + r) * u; y1 = cy + r + (b.yc + B.h / 2 - cy - r) * u; rr = r * (1 - u); }
     else { if (u <= 0) continue; x0 = B.x0; x1 = B.x0 + Math.max(b.w * u, 1); y0 = b.yc - B.h / 2; y1 = b.yc + B.h / 2; rr = 0; a = Math.min(1, u * 3); }
     ctx.beginPath(); ctx.roundRect(x0, y0, x1 - x0, y1 - y0, Math.min(rr, (x1 - x0) / 2, (y1 - y0) / 2)); ctx.fillStyle = rgba(BLANC, 0.92 * a); ctx.fill();
-    texte(ctx, B.xNom, b.yc, b.nom, b.plus ? labn : lab, b.plus ? TXT2 : TXT, al, "rm", null);
+    texte(ctx, B.xNom, b.yc, b.nom, b.afrique ? Fp("SEMIBOLDITALIC", 14 * E) : b.plus ? labn : lab, b.plus ? TXT2 : TXT, al, "rm", null);
     texte(ctx, B.x0 + b.w * Math.max(u, 0) + 10 * E / 1.35, b.yc, nb(b.n), labn, TXT2, al, "lm", null);
   }
 }
@@ -589,8 +582,7 @@ function textes(t) {
   }
   if (t < 38.4) {
     if (t < 29.2) { ctx.globalAlpha = 1 - seg(t, 28.6, 29.1); cercles(ctx, 28.5); ctx.globalAlpha = 1; }
-    etiquettesAges(ctx, seg(t, 30.8, 31.4) * (1 - seg(t, 32, 32.4)));
-    axes(ctx, seg(t, 33.2, 33.8) * (1 - seg(t, 35, 35.4)));
+    axes(ctx, seg(t, 30.4, 31.0) * (1 - seg(t, 35, 35.4)));
     pile(ctx, seg(t, 36.2, 36.8));
     return;
   }
