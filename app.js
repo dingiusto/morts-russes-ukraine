@@ -495,7 +495,13 @@ function naissance(ctx, t) {
   for (const r of [...ronds].sort((p, q) => q[2] - p[2])) rond(ctx, r[0], r[1], r[2], a, D.top5[r[4]] ? plein : 0);
   for (const [cx, cy, rr, n, nom] of ronds) {
     if (nom === "_inconnu") inconnu(ctx, cx, cy, rr, "Région de naissance inconnue", n, a * seg(t, 43, 43.8));
-    else if (D.top5[nom] && al > 0) { const [court, cote, dy] = D.top5[nom]; etiquetteLieu(ctx, cx, cy, rr, court, n, cote, dy / 2.3, al); }
+    else if (D.top5[nom] && al > 0) {
+      const [court, cote, dy] = D.top5[nom], E = S.E, sg = cote === "r" ? 1 : -1;
+      const lx = cx + sg * (rr + 4 * E), ly = cy + dy * E;                    // trait du centre du rond vers son étiquette
+      ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(lx, ly); ctx.lineWidth = Math.max(1.5, 1.1 * E); ctx.strokeStyle = rgba(BLANC, al); ctx.stroke();
+      cercle(ctx, cx, cy, 2.6 * E); ctx.fillStyle = rgba(BLANC, al); ctx.fill();
+      etiquetteLieu(ctx, cx, cy, rr, court, n, cote, dy / 2.3, al);
+    }
   }
 }
 function etiquettesRussie(ctx, v, a, aB) {
@@ -518,6 +524,8 @@ function etrangers(ctx, t) {                      // ronds blancs sur la carte, 
       ctx.lineWidth = Math.max(1, E); ctx.strokeStyle = rgba(HALO, 0.8); ctx.stroke();
     }
     if (al <= 0) return;
+    const [ux, uy] = pt(S.va, 33.5, 48.6);                                      // repère : l'Ukraine, en haut à gauche
+    if (ux > 60 && ux < S.W - 60 && uy > 30) texte(ctx, ux, uy, espace("UKRAINE"), Fp("LIGHT", 15 * E), TXT2, al, "mm", HALO);
     for (const r of ronds) {
       if (r.cote === "r" || r.cote === "l") { etiquetteLieu(ctx, r.cx, r.cy, r.r, r.nom, r.n, r.cote, 0, al); continue; }
       const h = r.cote === "a" ? -1 : 1, y = r.cy + h * (r.r + 6 * E), an = h < 0 ? "ms" : "ma";
