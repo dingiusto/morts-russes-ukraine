@@ -5,9 +5,9 @@
    iframe très haut -> position suivie par IntersectionObserver ; ou message {type: "morts-russes", progression: 0..1}. */
 "use strict";
 (async function () {
-const DUREE = 55, T0 = 0.9;
+const DUREE = 64.5, T0 = 0.9;
 const PARAM = new URLSearchParams(location.search);
-const LONGUEUR = +PARAM.get("longueur") || 22;          // hauteur de défilement, en hauteurs d'écran
+const LONGUEUR = +PARAM.get("longueur") || 26;          // hauteur de défilement, en hauteurs d'écran
 const RAD = Math.PI / 180;
 
 // ---------- couleurs ----------
@@ -41,6 +41,12 @@ const LIEUX = D.lieux.map(r => ({ ru: r[0], fr: r[1], region: r[2], lon: r[3], l
 const DATEES = new Map(D.datees.map(r => [r[0], { p: r.slice(1, 5), total: r[5] }]));
 const NAIS = D.nais.map(r => ({ region: r[0], lon: r[1], lat: r[2], morts: r[3] }));
 const ZONES_D = D.zones;
+// morts étrangers par nationalité (triés du plus grand au plus petit)
+const ETR = D.etrangers.map(r => ({ nom: r[0], n: r[1], a3: r[2], lon: r[3], lat: r[4] }));
+const ETR_CARTE = { KAZ: "r", UZB: "a", TJK: "b", KGZ: "r", TKM: "l", AZE: "r", ARM: "b", GEO: "a" };   // pays de la carte d'Asie centrale, côté de l'étiquette
+const ETR_COTE_MOB = { TKM: "b", KGZ: "a" };                                           // mobile : cadre plus étroit
+const ETR_BARRES = [...ETR.slice(0, 10), ...["CHN", "DEU", "FRA"].map(a => ETR.find(e => e.a3 === a))];   // 10 premiers, puis Chine, Allemagne, France
+const ETR_MAX = ETR[0].n;
 // seuils des tranches d'âge dans l'ordre des points (triés par âge, âge inconnu à la fin)
 const TRANCHES = [["Moins de 30 ans", 0, 30, ROUGE], ["30-39 ans", 30, 40, D30], ["40-49 ans", 40, 50, D40], ["50 ans et plus", 50, 200, D50]];
 const SEUILS = []; { let c = 0; for (const [, lo, hi] of TRANCHES) { for (const r of AGES) if (r.a >= lo && r.a < hi) c += r.n; SEUILS.push(c); } }
@@ -79,7 +85,7 @@ function disque(n, cx, cy, r, rnd, X, Y, k) {
 
 function construire(fmt) {
   const F = D.formats[fmt], W = F.W, H = F.H, E = fmt === "desktop" ? 1.35 : 2.8;
-  const vu = V(F.vu), vr = V(F.vr), vb = V(F.vb);
+  const vu = V(F.vu), vr = V(F.vr), vb = V(F.vb), va = V(F.va);
   const N = TOTAL, rnd = alea(42);
   const st = {};
   const nouveau = () => ({ x: new Float32Array(N), y: new Float32Array(N) });
@@ -136,7 +142,17 @@ function construire(fmt) {
       if (t > 7.6 && Math.abs(x - W / 2) < W * 0.36 && Math.abs(y - H / 2) < H * (fmt === "desktop" ? 0.2 : 0.17)) continue;
       noms.push({ t, nom: PR[Math.floor(r() * PR.length)], x, y, taille: (15 + 11 * r()) * E * (fmt === "desktop" ? 1 : 0.7), op: 0.55 + 0.35 * r() });
     } }
-  return Object.assign(st, { fmt, W, H, E, vu, vr, vb, kLieux: F.kLieux, kNais: F.kNais, posInconnu: F.posInconnu, posIncNais: F.posIncNais, noms, champ: null });
+  // morts étrangers : ronds sur la carte d'Asie centrale, puis barres
+  const kEtr = fmt === "desktop" ? 1.9 : 1.6;
+  const B = fmt === "desktop" ? { xNom: 640, x0: 660, wMax: 860, top: 230, pas: 50, h: 30, ecart: 36, titre: [660, 130] }
+                              : { xNom: 430, x0: 450, wMax: 500, top: 420, pas: 64, h: 38, ecart: 44, titre: [60, 110] };
+  const barres = ETR_BARRES.map((e, i) => {
+    const plus = i >= 10, yc = B.top + i * B.pas + (plus ? B.ecart : 0), w = B.wMax * e.n / ETR_MAX;
+    let src = null; if (ETR_CARTE[e.a3]) { const [cx, cy] = pt(va, e.lon, e.lat); src = [cx, cy, kEtr * Math.sqrt(e.n)]; }
+    return { ...e, i, plus, yc, w, src };
+  });
+  const ronds = ETR.filter(e => ETR_CARTE[e.a3]).map(e => { const [cx, cy] = pt(va, e.lon, e.lat); return { ...e, cx, cy, r: kEtr * Math.sqrt(e.n), cote: (fmt === "mobile" && ETR_COTE_MOB[e.a3]) || ETR_CARTE[e.a3] }; });
+  return Object.assign(st, { fmt, W, H, E, vu, vr, vb, va, etr: { B, barres, ronds }, kLieux: F.kLieux, kNais: F.kNais, posInconnu: F.posInconnu, posIncNais: F.posIncNais, noms, champ: null });
 }
 
 // ---------- WebGL : les points ----------
@@ -265,6 +281,7 @@ function carte(ctx, v, o, partie = "tout") {
     remplir(ctx, v, g.pays.filter(p => p[0] !== sujet).flatMap(p => p[1]), TERRE);
     remplir(ctx, v, g.pays.filter(p => p[0] === sujet).flatMap(p => p[1]), PAYS_SUJET);
     if (o.bach > 0) remplir(ctx, v, G.bachkirie, melange(PAYS_SUJET, [92, 96, 104], o.bach));
+    if (o.etr > 0) remplir(ctx, v, g.pays.filter(p => ETR_CARTE[p[0]]).flatMap(p => p[1]), melange(TERRE, [92, 96, 104], o.etr));
   }
   if (partie === "tout" && o.zone) zone(ctx, v, o.zone);
   if (partie === "bas") return;
@@ -272,7 +289,7 @@ function carte(ctx, v, o, partie = "tout") {
   remplir(ctx, v, g.lacs, MER);
   tracer(ctx, v, g.rivieres, MER, mob ? 2 : 1);
   if (o.routes) tracer(ctx, v, g.routes, [118, 121, 128], mob ? 2 : 1);
-  if (o.russie) { tracer(ctx, v, g.limRus, LIGNE_REG, 1); tracer(ctx, v, g.frontieres, [150, 150, 150], 1); }
+  if (o.russie) { if (o.regions !== false) tracer(ctx, v, g.limRus, LIGNE_REG, 1); tracer(ctx, v, g.frontieres, [150, 150, 150], 1); }
   else { tracer(ctx, v, G.oblasts, LIGNE_REG, 1, true); tracer(ctx, v, g.pays.flatMap(p => p[1]), [150, 150, 150], 1, true); }
   if (o.bach > 0) tracer(ctx, v, G.bachkirie, [235, 235, 235], mob ? 3 : 2, true);
 }
@@ -305,12 +322,23 @@ function fond(t) {
     if (t < 13.7) voile(NOIR, 0.45 * (1 - seg(t, 13.2, 13.7)));
     return;
   }
+  if (t >= 59.8) { xCarte.fillStyle = rgba(NOIR); xCarte.fillRect(0, 0, cCarte.width, cCarte.height); return; }
   if (t < 38.4) { const u = doux(seg(t, 28.6, 29.2)); if (u < 1) ukraine(ZONE_FIN); voile(CLAIR, u); return; }
   const aNoir = 1 - seg(t, 39.4, 40.2), uNoir = doux(seg(t, 38.4, 39.2));
   if (aNoir < 1) {
     if (t < 48) {
       const uv = doux(seg(t, 39.6, 42.2)), v = entre(S.vu, S.vr, uv), o = { zone: ZONE_FIN, sujet: "RUS", russie: true };
       if (uv > 0 && uv < 1) carte(xCarte, v, { ...o, leger: true }); else carteCache("r" + uv, v, o);
+    } else if (t >= 53.2) {                       // vers l'Asie centrale : sans routes ni limites régionales, dézoom
+      const ua = doux(seg(t, 53.2, 56)), v = entre(S.vb, S.va, ua), etr = doux(seg(t, 56, 56.8));
+      const o = { zone: ZONE_FIN, sujet: "RUS", russie: true, regions: false, bach: 1 - seg(t, 53.2, 54), etr };
+      if (ua > 0 && ua < 1) carte(xCarte, v, { ...o, leger: true });
+      else if (ua === 0) carte(xCarte, v, o);
+      else {                                       // pays éclaircis : fondu entre deux cartes en cache
+        if (etr < 1) carteCache("asie0", v, { ...o, etr: 0 });
+        if (etr > 0) { xCarte.globalAlpha = etr; carteCache("asie1", v, { ...o, etr: 1 }); xCarte.globalAlpha = 1; }
+      }
+      voile(NOIR, seg(t, 59, 59.8));
     } else {
       const ub = doux(seg(t, 48.4, 50.6)), v = entre(S.vr, S.vb, ub), bach = seg(t, 50, 50.8);
       const o = { zone: ZONE_FIN, sujet: "RUS", russie: true, routes: ub > 0.5, bach };
@@ -477,7 +505,38 @@ function etiquettesRussie(ctx, v, a, aB) {
   if (aB > 0) {
     [x, y] = pt(v, 55.97, 54.74); cercle(ctx, x, y, 3 * E); ctx.fillStyle = rgba(BLANC, aB); ctx.fill();
     texte(ctx, x + 7 * E, y, "Oufa", Fp("REGULAR", 15 * E), TXT, aB, "lm");
-    [x, y] = pt(v, 57.2, 52.6); texte(ctx, x, y, espace("BACHKIRIE"), Fp("LIGHT", 17 * E), BLANC, aB, "mm", null);
+    [x, y] = pt(v, 56.3, 53.55); texte(ctx, x, y, espace("BACHKIRIE"), Fp("SEMIBOLD", 19 * E), BLANC, aB, "mm", HALO);
+  }
+}
+function etrangers(ctx, t) {                      // ronds blancs sur la carte, puis histogramme
+  const E = S.E, { B, barres, ronds } = S.etr, lab = Fp("SEMIBOLD", 14 * E), labn = Fp("REGULAR", 13 * E);
+  if (t < 59.4) {
+    const ur = doux(seg(t, 56, 56.8)), al = seg(t, 56.6, 57.3) * (1 - seg(t, 59, 59.4));
+    if (ur <= 0) return;
+    for (const r of [...ronds].sort((p, q) => q.r - p.r)) {
+      cercle(ctx, r.cx, r.cy, r.r * ur); ctx.fillStyle = rgba(BLANC, 0.92); ctx.fill();
+      ctx.lineWidth = Math.max(1, E); ctx.strokeStyle = rgba(HALO, 0.8); ctx.stroke();
+    }
+    if (al <= 0) return;
+    for (const r of ronds) {
+      if (r.cote === "r" || r.cote === "l") { etiquetteLieu(ctx, r.cx, r.cy, r.r, r.nom, r.n, r.cote, 0, al); continue; }
+      const h = r.cote === "a" ? -1 : 1, y = r.cy + h * (r.r + 6 * E), an = h < 0 ? "ms" : "ma";
+      const y1 = h < 0 ? y - labn.taille * 1.15 : y, y2 = h < 0 ? y : y + lab.taille * 1.15;
+      texte(ctx, r.cx, y1, r.nom, lab, BLANC, al, an); texte(ctx, r.cx, y2, nb(r.n), labn, TXT2, al, an);
+    }
+    return;
+  }
+  texte(ctx, B.titre[0], B.titre[1], S.fmt === "desktop" ? "Étrangers morts dans les rangs russes, par nationalité" : "Étrangers morts dans\nles rangs russes,\npar nationalité",
+        Fp("LIGHT", 24 * E), TXT, seg(t, 60.4, 61), "la", null);
+  for (const b of barres) {
+    const u = b.plus ? doux(seg(t, 61.8 + 0.15 * (b.i - 10), 62.8 + 0.15 * (b.i - 10))) : doux(seg(t, 59.4 + 0.08 * b.i, 60.6 + 0.08 * b.i));
+    const al = b.plus ? u : seg(t, 60.4 + 0.04 * b.i, 61 + 0.04 * b.i);
+    let x0, x1, y0, y1, rr, a = 1;
+    if (b.src) { const [cx, cy, r] = b.src; x0 = cx - r + (B.x0 - cx + r) * u; x1 = cx + r + (B.x0 + b.w - cx - r) * u; y0 = cy - r + (b.yc - B.h / 2 - cy + r) * u; y1 = cy + r + (b.yc + B.h / 2 - cy - r) * u; rr = r * (1 - u); }
+    else { if (u <= 0) continue; x0 = B.x0; x1 = B.x0 + Math.max(b.w * u, 1); y0 = b.yc - B.h / 2; y1 = b.yc + B.h / 2; rr = 0; a = Math.min(1, u * 3); }
+    ctx.beginPath(); ctx.roundRect(x0, y0, x1 - x0, y1 - y0, Math.min(rr, (x1 - x0) / 2, (y1 - y0) / 2)); ctx.fillStyle = rgba(BLANC, 0.92 * a); ctx.fill();
+    texte(ctx, B.xNom, b.yc, b.nom, b.plus ? labn : lab, b.plus ? TXT2 : TXT, al, "rm", null);
+    texte(ctx, B.x0 + b.w * Math.max(u, 0) + 10 * E / 1.35, b.yc, nb(b.n), labn, TXT2, al, "lm", null);
   }
 }
 function textes(t) {
@@ -529,8 +588,11 @@ function textes(t) {
   }
   if (t < 39) pile(ctx, 1 - seg(t, 38.4, 38.8));
   naissance(ctx, t);
-  const v = t < 48 ? entre(S.vu, S.vr, doux(seg(t, 39.6, 42.2))) : entre(S.vr, S.vb, doux(seg(t, 48.4, 50.6)));
-  etiquettesRussie(ctx, v, seg(t, 42.4, 43.2), seg(t, 50.6, 51.4));
+  if (t < 53.2) {
+    const v = t < 48 ? entre(S.vu, S.vr, doux(seg(t, 39.6, 42.2))) : entre(S.vr, S.vb, doux(seg(t, 48.4, 50.6))), f = 1 - seg(t, 52.6, 53.2);
+    etiquettesRussie(ctx, v, seg(t, 42.4, 43.2) * f, seg(t, 50.6, 51.4) * f);
+  }
+  if (t >= 56) etrangers(ctx, t);
 }
 
 // ---------- mise en page et défilement ----------
@@ -548,7 +610,7 @@ function miseEnPage() {
   L = { cssW, cssH, dpr, u, sc: u * dpr, offX: (cssW - S.W * u) / 2, offY: (cssH - S.H * u) / 2, tb: Math.min(1.6, Math.max(1, (1 / S.E) / u)) };
   for (const c of [cCarte, cPoints, cTexte]) { c.width = Math.round(cssW * dpr); c.height = Math.round(cssH * dpr); }
   CACHE.clear(); champ(); tAff = -1;
-  clearTimeout(miseEnPage.attente); miseEnPage.attente = setTimeout(() => { for (const t of [13, 45, 52]) fond(t); tAff = -1; }, 400);   // fonds fixes calculés d'avance
+  clearTimeout(miseEnPage.attente); miseEnPage.attente = setTimeout(() => { for (const t of [13, 45, 52, 55.9, 58]) fond(t); tAff = -1; }, 400);   // fonds fixes calculés d'avance
 }
 
 // iframe très haut : des bandes de 40 px, observées par rapport à l'écran de la page parente, donnent la partie visible
