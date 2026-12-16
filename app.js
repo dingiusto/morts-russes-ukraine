@@ -5,9 +5,12 @@
    iframe très haut -> position suivie par IntersectionObserver ; ou message {type: "morts-russes", progression: 0..1}. */
 "use strict";
 (async function () {
-const DUREE = 69.1, T0 = 0.9;
+const DUREE = 75.1, T0 = 0.9;
+// treemap inséré après le compteur : de 12 à 18 s (temps du défilement), l'histoire reste figée à 12 s ; ensuite tout est décalé de 6 s
+const TM0 = 12, TMD = 6;
+const histoire = tr => tr < TM0 ? tr : tr < TM0 + TMD ? TM0 : tr - TMD;
 const PARAM = new URLSearchParams(location.search);
-const LONGUEUR = +PARAM.get("longueur") || 28;          // hauteur de défilement, en hauteurs d'écran
+const LONGUEUR = +PARAM.get("longueur") || 30;          // hauteur de défilement, en hauteurs d'écran
 const RAD = Math.PI / 180;
 
 // ---------- couleurs ----------
@@ -50,6 +53,8 @@ const ETR_BARRES = [...ETR.filter(e => e.continent !== "Africa").slice(0, 10),
   { nom: `Afrique (${AFRIQUE.length} pays)`, n: AFRIQUE.reduce((s, e) => s + e.n, 0), a3: "AFR", afrique: true }].sort((a, b) => b.n - a.n)
   .concat(["CHN", "DEU", "FRA"].map(a => ({ ...ETR.find(e => e.a3 === a), plus: true })));   // 10 premiers + Afrique, puis Chine, Allemagne, France
 const ETR_MAX = ETR[0].n;
+// treemap des morts recensés (même total que le compteur) : chiffre seul dans chaque case
+const TREEMAP = [[464000, ROUGE], [41000, D40], [19000, [190, 193, 199]], [6000, [128, 131, 137]]];   // au combat, déclarés par la justice, morts en Ukraine nés en Russie, territoires occupés
 // Bachkirie : morts par district, au chef-lieu (Novaya Gazeta) ; les deux premiers (plus fort ratio morts / hommes) sont nommés
 const VILLAGES = D.bachkirie.map((r, i) => ({ nom: r[0], n: r[1], hommes: r[2], lon: r[3], lat: r[4], top: i < 2 }));
 const VILLAGES_ETIQ = { desktop: [["r", 22], ["r", -26]], mobile: [["r", 2], ["a", 0]] };   // côté de l'étiquette, décalage vertical
@@ -148,6 +153,18 @@ function construire(fmt) {
       if (t > 7.6 && Math.abs(x - W / 2) < W * 0.36 && Math.abs(y - H / 2) < H * (fmt === "desktop" ? 0.2 : 0.17)) continue;
       noms.push({ t, nom: PR[Math.floor(r() * PR.length)], x, y, taille: (15 + 11 * r()) * E * (fmt === "desktop" ? 1 : 0.7), op: 0.55 + 0.35 * r() });
     } }
+  // treemap : la plus grande case d'un côté, les trois autres empilées dans la bande restante
+  { const [x0, y0, x1, y1] = fmt === "desktop" ? [200, 150, 1720, 930] : [60, 170, 1020, 1190], g = 8, tot = TREEMAP.reduce((s, c) => s + c[0], 0);
+    const large = x1 - x0 >= y1 - y0, f0 = TREEMAP[0][0] / tot, cases = [], reste = tot - TREEMAP[0][0];
+    if (large) { const xm = x0 + (x1 - x0) * f0; cases.push([x0, y0, xm - g / 2, y1]); let y = y0;
+      TREEMAP.slice(1).forEach(([n]) => { const h = (y1 - y0) * n / reste; cases.push([xm + g / 2, y + (y > y0 ? g / 2 : 0), x1, Math.min(y1, y + h - g / 2)]); y += h; }); }
+    else { const ym = y0 + (y1 - y0) * f0; cases.push([x0, y0, x1, ym - g / 2]); let x = x0;
+      TREEMAP.slice(1).forEach(([n]) => { const w = (x1 - x0) * n / reste; cases.push([x + (x > x0 ? g / 2 : 0), ym + g / 2, Math.min(x1, x + w - g / 2), y1]); x += w; }); }
+    const T = nouveau(), K = nouveau(), r = alea(23), ordre = melanger(Array.from({ length: N }, (_, i) => i), r);
+    let k = 0;
+    TREEMAP.forEach(([n], c) => { const m = c === 3 ? N - k : Math.round(N * n / tot), [a, b, cc, d] = cases[c];
+      for (let q = 0; q < m; q++, k++) { const i = ordre[k]; T.x[i] = a + r() * (cc - a); T.y[i] = b + r() * (d - b); K.x[i] = c; } });
+    st.T = T; st.K = K; st.tm = cases; }
   // morts étrangers : ronds sur la carte d'Asie centrale, puis barres
   const kEtr = fmt === "desktop" ? 1.9 : 1.6;
   const B = fmt === "desktop" ? { xNom: 640, x0: 660, wMax: 860, top: 230, pas: 50, h: 30, ecart: 36, titre: [660, 130] }
@@ -163,8 +180,9 @@ function construire(fmt) {
 
 // ---------- WebGL : les points ----------
 const VS = `#version 300 es
-in vec2 aA, aR, aB, aS, aE, aN, aC;
-uniform float t, sc, g0, g1, g2, g3;
+in vec2 aA, aR, aB, aS, aE, aN, aC, aT, aK;
+uniform float t, sc, g0, g1, g2, g3, tq;
+uniform vec3 cT[4];
 uniform vec2 res, off, centre;
 uniform vec3 cG[5];
 out vec4 vCol; out float vSig, vPs, vW;
@@ -188,6 +206,10 @@ void main() {
     float lo = floor(ordre * 10.0) / 10.0;
     a = op * clamp((f - lo) * 10.0, 0.0, 1.0) * doux(seg(0.0, 0.8));
     col = cG[0] * 0.0 + vec3(150.0, 153.0, 159.0) / 255.0;
+    if (tq > 0.0 && tq < 6.0) {                     // treemap : aller, tenue, retour au champ
+      float m = doux(clamp((tq - 0.6 * delai) / 1.2, 0.0, 1.0)) * (1.0 - doux(clamp((tq - 5.0 - 0.4 * delai) / 0.6, 0.0, 1.0)));
+      p = mix(p, aT, m); col = mix(col, cT[int(aK.x + 0.5)], m); a = mix(a, 1.0, m); sig *= 1.0 - m;
+    }
   } else if (t < 28.6) {                            // vol vers les lieux de décès
     float u = clamp((t - 13.2 - delai) / 1.6, 0.0, 1.0); float e = doux(u);
     p = aC + (aA - aC) * e;
@@ -242,14 +264,14 @@ function envoyer(nom, X, Y) {
   const loc = gl.getAttribLocation(PROG, "a" + nom);
   if (loc >= 0) { gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0); }
 }
-function envoyerTout() { for (const k of ["A", "R", "B", "S", "N"]) envoyer(k, S[k].x, S[k].y); envoyer("E", S.Ex.x, S.Ex.y); }
+function envoyerTout() { for (const k of ["A", "R", "B", "S", "N", "T", "K"]) envoyer(k, S[k].x, S[k].y); envoyer("E", S.Ex.x, S.Ex.y); }
 function champ() {   // champ de points : uniforme sur toute la partie visible de l'écran
   const r = alea(1), X = new Float32Array(TOTAL), Y = new Float32Array(TOTAL);
   const x0 = -L.offX / L.u, x1 = (L.cssW - L.offX) / L.u, y0 = -L.offY / L.u, y1 = (L.cssH - L.offY) / L.u;
   for (let i = 0; i < TOTAL; i++) { X[i] = x0 + r() * (x1 - x0); Y[i] = y0 + r() * (y1 - y0); }
   envoyer("C", X, Y);
 }
-function dessinerPoints(t) {
+function dessinerPoints(t, tr = t) {
   gl.viewport(0, 0, cPoints.width, cPoints.height); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
   gl.useProgram(PROG); gl.bindVertexArray(VAO);
   gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
@@ -257,6 +279,8 @@ function dessinerPoints(t) {
   gl.uniform2f(U("centre"), S.W / 2, S.H / 2);
   ["g0", "g1", "g2", "g3"].forEach((n, i) => gl.uniform1f(U(n), SEUILS[i]));
   gl.uniform3fv(U("cG"), new Float32Array([D20, D30, D40, D50, INCONNU].flat().map(v => v / 255)));
+  gl.uniform1f(U("tq"), tr - TM0);
+  gl.uniform3fv(U("cT"), new Float32Array(TREEMAP.map(c => c[1]).flat().map(v => v / 255)));
   gl.drawArrays(gl.POINTS, 0, TOTAL);
 }
 
@@ -562,6 +586,18 @@ function etrangers(ctx, t) {                      // ronds blancs sur la carte, 
     texte(ctx, B.x0 + b.w * Math.max(u, 0) + 10 * E / 1.35, b.yc, nb(b.n), labn, TXT2, al, "lm", null);
   }
 }
+function treemap(ctx, tr) {                       // chiffre seul, en grand, dans chaque case
+  const a = seg(tr, TM0 + 1.6, TM0 + 2.2) * (1 - seg(tr, TM0 + 4.6, TM0 + 5));
+  if (a <= 0) return;
+  const E = S.E, max = (S.fmt === "desktop" ? 96 : 56) * E * L.tb, min = 15 * E * L.tb, pad = 10 * E;
+  TREEMAP.forEach(([n], c) => {
+    const [x0, y0, x1, y1] = S.tm[c], txt = nb(n);
+    ctx.font = `600 100px SSP`; const w100 = ctx.measureText(txt).width;
+    const taille = Math.min(max, 100 * (x1 - x0 - 2 * pad) / w100, 0.75 * (y1 - y0));
+    if (taille >= min) texte(ctx, (x0 + x1) / 2, (y0 + y1) / 2, txt, { st: "SEMIBOLD", taille }, BLANC, a, "mm", null);
+    else texte(ctx, (x0 + x1) / 2, y1 + 6 * E, txt, { st: "SEMIBOLD", taille: min }, BLANC, a, "ma", null);   // case trop petite : chiffre dessous
+  });
+}
 function textes(t) {
   const ctx = xTexte, E = S.E, W = S.W, H = S.H;
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cTexte.width, cTexte.height);
@@ -664,7 +700,7 @@ function boucle(maintenant) {
   const cible = T0 + Math.min(1, Math.max(0, progression)) * (DUREE - T0);
   const t = tAff < 0 ? cible : tAff + (cible - tAff) * (1 - Math.exp(-dt * 10));
   if (DEBUG) DEBUG.textContent = `haut=${haut} prog=${progression.toFixed(3)} t=${t.toFixed(2)} top=${scene.style.top} hEcran=${hEcran} vis=${visibles.size} inner=${innerHeight} ecran=${screen.height}`;
-  if (Math.abs(t - tAff) > 0.0005) { tAff = Math.abs(cible - t) < 0.001 ? cible : t; fond(tAff); dessinerPoints(tAff); textes(tAff); }
+  if (Math.abs(t - tAff) > 0.0005) { tAff = Math.abs(cible - t) < 0.001 ? cible : t; const h = histoire(tAff); fond(h); dessinerPoints(h, tAff); textes(h); if (tAff > TM0 && tAff < TM0 + TMD) treemap(xTexte, tAff); }
   requestAnimationFrame(boucle);
 }
 miseEnPage(); lireDefilement();
