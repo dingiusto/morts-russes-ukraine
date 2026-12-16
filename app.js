@@ -206,14 +206,15 @@ void main() {
     float lo = floor(ordre * 10.0) / 10.0;
     a = op * clamp((f - lo) * 10.0, 0.0, 1.0) * doux(seg(0.0, 0.8));
     col = cG[0] * 0.0 + vec3(150.0, 153.0, 159.0) / 255.0;
-    if (tq > 0.0 && tq < 6.0) {                     // treemap : aller, tenue, retour au champ
-      float m = doux(clamp((tq - 0.6 * delai) / 1.2, 0.0, 1.0)) * (1.0 - doux(clamp((tq - 5.0 - 0.4 * delai) / 0.6, 0.0, 1.0)));
-      p = mix(p, aT, m); col = mix(col, cT[int(aK.x + 0.5)], m); a = mix(a, 1.0, m); sig *= 1.0 - m;
-    }
+    vec3 blanc = vec3(190.0, 193.0, 199.0) / 255.0;
+    if (tq > 0.0 && tq < 6.0) {                     // treemap : les points s'y rangent, prennent sa couleur, puis passent au blanc
+      float m = doux(clamp((tq - 0.6 * delai) / 1.2, 0.0, 1.0));
+      p = mix(p, aT, m); col = mix(mix(col, cT[int(aK.x + 0.5)], m), blanc, doux(clamp((tq - 5.0) / 0.8, 0.0, 1.0))); a = mix(a, 1.0, m); sig *= 1.0 - m;
+    } else if (tq >= 6.0) { p = aT; col = blanc; a = 1.0; sig = 0.0; }   // après le treemap : on attend la carte, en place
   } else if (t < 28.6) {                            // vol vers les lieux de décès
     float u = clamp((t - 13.2 - delai) / 1.6, 0.0, 1.0); float e = doux(u);
-    p = aC + (aA - aC) * e;
-    col = mix(vec3(150.0, 153.0, 159.0), vec3(190.0, 193.0, 199.0), seg(13.2, 14.5)) / 255.0;
+    p = aT + (aA - aT) * e;                         // du treemap vers les lieux de décès
+    col = vec3(190.0, 193.0, 199.0) / 255.0;
     a = (1.0 - 0.7 * seg(15.6, 16.2)) * (1.0 - seg(16.6, 17.3));
   } else if (t < 38.4) {                            // rectangle, âges, colonnes par année
     float e = doux(clamp((t - 28.9 - 0.5 * delai) / 1.4, 0.0, 1.0));
