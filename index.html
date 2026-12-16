@@ -4,6 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Morts russes en Ukraine</title>
+<meta name="description" content="530 000 soldats russes morts dans la guerre en Ukraine : où ils sont tombés, leur âge, leur région de naissance, la Bachkirie, et les étrangers morts dans les rangs russes. Un point par mort.">
+<meta property="og:title" content="Morts russes en Ukraine">
+<meta property="og:description" content="530 000 soldats russes morts dans la guerre en Ukraine. Un point par mort.">
+<meta property="og:type" content="article">
+<meta name="theme-color" content="#141517">
 <style>
   @font-face { font-family: "SSP"; font-weight: 300; src: url(polices/light.woff2) format("woff2"); }
   @font-face { font-family: "SSP"; font-weight: 400; src: url(polices/regular.woff2) format("woff2"); }
@@ -19,10 +24,25 @@
              font: 300 15px "SSP", sans-serif; color: #bcbcbc; letter-spacing: .1em; }
   #bandes { position: absolute; left: 0; top: 0; width: 1px; pointer-events: none; }
   #bandes div { height: 40px; }
+  .lecteur { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }   /* lu par les lecteurs d'écran, invisible */
+  body.sans-webgl #resume { position: static; width: auto; height: auto; overflow: visible; clip-path: none; white-space: normal;
+             max-width: 640px; margin: 0 auto; padding: 40px 20px; font: 400 17px/1.5 "SSP", sans-serif; color: #dadada; }
+  body.sans-webgl #resume h1 { font-weight: 600; font-size: 22px; }
+  body.sans-webgl #piste { display: none; }
 </style>
 </head>
 <body>
-<div id="piste">
+<div id="resume" class="lecteur">
+  <h1>Morts russes en Ukraine</h1>
+  <p id="sans-webgl" hidden>Cette animation demande un navigateur récent (WebGL2). Voici ce qu'elle montre.</p>
+  <p>530 000 soldats russes sont morts dans la guerre en Ukraine : 464 000 officiellement morts au combat, 41 000 déclarés morts par la justice, 19 000 morts en Ukraine nés en Russie (cause non précisée) et 6 000 décès dans les territoires occupés, de personnes nées dans ces territoires (cause non précisée).</p>
+  <p>Chaque point est un mort recensé, 441 621 au total de février 2022 à septembre 2026. Les points rejoignent les lieux de décès, surtout dans l'oblast de Donetsk : Pokrovsk (50 673), Otcheretyne (15 926), Lyman (14 988).</p>
+  <p>Âge au moment du décès : le pic est à 37 ans (15 939 morts) ; 48 % des morts dont l'âge est connu avaient 40 ans ou plus.</p>
+  <p>Régions de naissance les plus touchées : Bachkirie (14 411), kraï de Krasnodar (13 321), oblast de Sverdlovsk (11 969), oblast de Tcheliabinsk (11 668), oblast de Moscou (11 044).</p>
+  <p>En Bachkirie, les plus forts taux par district : Maloïaz, 179 morts sur 11 806 hommes ; Novobelokataï, 126 morts sur 8 894 hommes.</p>
+  <p>Étrangers morts dans les rangs russes : d'abord le Kazakhstan (1 375), l'Ouzbékistan (1 301), le Tadjikistan (831) et la Biélorussie (719).</p>
+</div>
+<div id="piste" aria-hidden="true">
   <div id="bandes"></div>
   <div id="scene">
     <canvas id="carte"></canvas>

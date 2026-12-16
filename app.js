@@ -46,7 +46,7 @@ const NAIS = D.nais.map(r => ({ region: r[0], lon: r[1], lat: r[2], morts: r[3] 
 const ZONES_D = D.zones;
 // morts étrangers par nationalité (triés du plus grand au plus petit)
 const ETR = D.etrangers.map(r => ({ nom: r[0], n: r[1], a3: r[2], lon: r[3], lat: r[4], continent: r[5] }));
-const ETR_CARTE = { KAZ: "r", UZB: "a", TJK: "b", KGZ: "r", TKM: "l", AZE: "r", ARM: "b", GEO: "a", BLR: "r", MDA: "l" };   // pays de la carte d'Asie centrale, côté de l'étiquette
+const ETR_CARTE = { KAZ: "r", UZB: "a", TJK: "b", KGZ: "r", TKM: "b", AZE: "r", ARM: "b", GEO: "a", BLR: "r", MDA: "l" };   // pays de la carte d'Asie centrale, côté de l'étiquette
 const ETR_COTE_MOB = { TKM: "b", KAZ: "a", MDA: "b" };                                           // mobile : cadre plus étroit
 const AFRIQUE = ETR.filter(e => e.continent === "Africa");
 const ETR_BARRES = [...ETR.filter(e => e.continent !== "Africa").slice(0, 10),
@@ -86,6 +86,7 @@ const scene = document.getElementById("scene"), piste = document.getElementById(
 const cCarte = document.getElementById("carte"), cPoints = document.getElementById("points"), cTexte = document.getElementById("texte");
 const xCarte = cCarte.getContext("2d"), xTexte = cTexte.getContext("2d");
 const gl = cPoints.getContext("webgl2", { antialias: false, premultipliedAlpha: true, alpha: true });
+if (!gl) { document.body.classList.add("sans-webgl"); document.getElementById("sans-webgl").hidden = false; return; }   // pas de WebGL2 : le résumé texte s'affiche à la place
 let S = null;          // format courant : dimensions, vues, positions
 let L = {};            // mise en page à l'écran
 
@@ -381,7 +382,7 @@ function fond(t) {
 
 // ---------- textes ----------
 const POIDS = { LIGHT: "300", REGULAR: "400", ITALIC: "italic 400", SEMIBOLD: "600", SEMIBOLDITALIC: "italic 600" };
-const Fp = (st, taille) => ({ st, taille: taille * L.tb });
+const Fp = (st, taille) => ({ st, taille: Math.max(taille * L.tb, 12 / L.u) });   // jamais moins de 12 px à l'écran
 function texte(ctx, x, y, s, f, coul, a = 1, ancre = "la", halo = HALO, align = "left", ep = null, aHalo = 1) {
   if (a <= 0.01) return;
   ctx.font = `${POIDS[f.st]} ${f.taille}px SSP`;
@@ -517,7 +518,7 @@ function naissance(ctx, t) {
   for (const [cx, cy, rr, n, nom] of ronds) {
     if (nom === "_inconnu") inconnu(ctx, cx, cy, rr, "Région de naissance inconnue", n, a * seg(t, 43, 43.8));
     else if (D.top5[nom] && al > 0) {
-      const [court, cote, dy] = D.top5[nom], E = S.E, sg = cote === "r" ? 1 : -1;
+      const [court, cote, dy0] = D.top5[nom], E = S.E, sg = cote === "r" ? 1 : -1, dy = dy0 * L.tb;   // textes agrandis sur petit écran : étiquettes plus écartées
       const lx = cx + sg * (rr + 4 * E), ly = cy + dy * E;                    // trait du centre du rond vers son étiquette
       ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(lx, ly); ctx.lineWidth = Math.max(1.5, 1.1 * E); ctx.strokeStyle = rgba(BLANC, al); ctx.stroke();
       cercle(ctx, cx, cy, 2.6 * E); ctx.fillStyle = rgba(BLANC, al); ctx.fill();
