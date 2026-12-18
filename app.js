@@ -5,14 +5,14 @@
    iframe très haut -> position suivie par IntersectionObserver ; ou message {type: "morts-russes", progression: 0..1}. */
 "use strict";
 (async function () {
-const DUREE = 78.1, T0 = 0.9;
+const DUREE = 87.1, T0 = 0.9;
 // treemap inséré après le compteur : de 12 à 18 s (temps du défilement), l'histoire reste figée à 12 s ; ensuite tout est décalé de 6 s
 const TM0 = 12, TMD = 6;
-// arrêts [instant de l'histoire, durée] : treemap, puis 1,5 s avant Rylsk (carte complète) et 1,5 s sur Rylsk affiché
-const ARRETS = [[TM0, TMD], [23.9, 1.5], [25.7, 1.5]];
+// arrêts [instant de l'histoire, durée] : treemap, 4,5 s avant Rylsk (carte complète), 4,5 s sur Rylsk affiché, 3 s sur l'image finale
+const ARRETS = [[TM0, TMD], [23.9, 4.5], [25.7, 4.5], [69.1, 3]];
 const histoire = tr => { let t = tr; for (const [h, d] of ARRETS) { if (t < h) return t; if (t < h + d) return h; t -= d; } return t; };
 const PARAM = new URLSearchParams(location.search);
-const LONGUEUR = +PARAM.get("longueur") || 31;          // hauteur de défilement, en hauteurs d'écran
+const LONGUEUR = +PARAM.get("longueur") || 35;          // hauteur de défilement, en hauteurs d'écran
 const RAD = Math.PI / 180;
 
 // ---------- couleurs ----------
